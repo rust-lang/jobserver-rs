@@ -107,7 +107,9 @@ jobs:
         run: rustup toolchain install nightly --no-self-update --profile minimal
         shell: bash
 
-      - uses: taiki-e/install-action@cargo-hack
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-hack
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - run: cargo hack check --lib --rust-version --ignore-private --locked

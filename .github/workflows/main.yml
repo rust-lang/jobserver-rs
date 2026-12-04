@@ -15,14 +15,16 @@ jobs:
         # 4.4 understands both `--jobserver-style=fifo` and `=pipe`, so the
         # tests exercise both jobserver wire formats against a single make.
         os: [ubuntu-26.04, macos-15, windows-latest]
+    env:
+      MATRIX_RUST: ${{ matrix.rust }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install Rust (rustup)
         run: |
-          rustup toolchain install ${{ matrix.rust }} --no-self-update --profile minimal
-          rustup default ${{ matrix.rust }}
+          rustup toolchain install ${MATRIX_RUST} --no-self-update --profile minimal
+          rustup default ${MATRIX_RUST}
         shell: bash
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3

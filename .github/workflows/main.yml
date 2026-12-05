@@ -1,6 +1,8 @@
 name: CI
 on: [push, pull_request]
 
+permissions: {}
+
 env:
   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse
 
@@ -15,15 +17,19 @@ jobs:
         # 4.4 understands both `--jobserver-style=fifo` and `=pipe`, so the
         # tests exercise both jobserver wire formats against a single make.
         os: [ubuntu-26.04, macos-15, windows-latest]
+    env:
+      MATRIX_RUST: ${{ matrix.rust }}
     steps:
-      - uses: actions/checkout@master
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install Rust (rustup)
         run: |
-          rustup toolchain install ${{ matrix.rust }} --no-self-update --profile minimal
-          rustup default ${{ matrix.rust }}
+          rustup toolchain install ${MATRIX_RUST} --no-self-update --profile minimal
+          rustup default ${MATRIX_RUST}
         shell: bash
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       # macOS ships BSD make as `make`; Homebrew installs GNU make as `gmake`.
       - name: Install GNU Make (macOS)
@@ -55,12 +61,14 @@ jobs:
     container: rust:alpine
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@master
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install make dependencies
         run: apk add musl-dev bash make
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Print GNU Make version
         run: make --version
@@ -73,7 +81,9 @@ jobs:
     name: Rustfmt
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@master
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install Rust
         run: rustup update stable && rustup default stable && rustup component add rustfmt
       - run: cargo fmt -- --check
@@ -81,8 +91,12 @@ jobs:
   publish_docs:
     name: Publish Documentation
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # Required by `git push` to push to the `gh-pages` branch.
     steps:
-      - uses: actions/checkout@master
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install Rust
         run: rustup update stable && rustup default stable
       - name: Build documentation
@@ -93,8 +107,10 @@ jobs:
           git init
           git add .
           git -c user.name='ci' -c user.email='ci' commit -m init
-          git push -f -q https://git:${{ secrets.github_token }}@github.com/${{ github.repository }} HEAD:gh-pages
-        if: github.event_name == 'push' && github.event.ref == 'refs/heads/master'
+          git push -f -q https://git:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY} HEAD:gh-pages
+        env:
+          GH_TOKEN: ${{ secrets.github_token }}
+        if: github.event_name == 'push' && github.event.ref == 'refs/heads/main'
 
   msrv:
     runs-on: ${{ matrix.os }}
@@ -102,12 +118,16 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-15, windows-latest]
     steps:
-      - uses: actions/checkout@master
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install Rust (rustup)
         run: rustup toolchain install nightly --no-self-update --profile minimal
         shell: bash
 
-      - uses: taiki-e/install-action@cargo-hack
-      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-hack
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - run: cargo hack check --lib --rust-version --ignore-private --locked

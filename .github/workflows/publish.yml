@@ -3,6 +3,8 @@ on:
     tags:
       - "*"
 
+permissions: {}
+
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -10,8 +12,10 @@ jobs:
     permissions:
       id-token: write     # Required for OIDC token exchange
     steps:
-      - uses: actions/checkout@v7
-      - uses: rust-lang/crates-io-auth-action@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth
       - name: Publish to crates.io
         run: |

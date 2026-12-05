@@ -106,7 +106,7 @@ jobs:
           git push -f -q https://git:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY} HEAD:gh-pages
         env:
           GH_TOKEN: ${{ secrets.github_token }}
-        if: github.event_name == 'push' && github.event.ref == 'refs/heads/master'
+        if: github.event_name == 'push' && github.event.ref == 'refs/heads/main'
 
   msrv:
     runs-on: ${{ matrix.os }}

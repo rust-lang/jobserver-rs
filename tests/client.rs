@@ -103,6 +103,25 @@ const TESTS: &[Test] = &[
             c.release_raw().unwrap();
         },
     },
+    Test {
+        name: "configure passes on the inherited fds",
+        make_args: &["-j2"],
+        rule: &|me| format!("+{}", me),
+        // The child gets the fds this process inherited, but not the
+        // client's copies of them.
+        f: &|| {
+            #[cfg(unix)]
+            {
+                let ours = fds();
+                let c = unsafe { Client::from_env().unwrap() };
+                let mut cmd = Command::new(t!(env::current_exe()));
+                cmd.env("LIST_FDS", "1");
+                c.configure(&mut cmd);
+                let out = String::from_utf8(t!(cmd.output()).stdout).unwrap();
+                assert_eq!(out, format!("{:?}\n", ours));
+            }
+        },
+    },
 ];
 
 /// The make binary under test, overridable via the `MAKE` env var.
@@ -152,7 +171,20 @@ fn jobserver_styles() -> Vec<&'static str> {
     vec![""]
 }
 
+/// Gets the list of open fds.  Will have one extra entry for `/dev/fd` itself.
+#[cfg(unix)]
+fn fds() -> Vec<u32> {
+    t!(std::fs::read_dir("/dev/fd"))
+        .map(|e| t!(e).file_name().to_str().unwrap().parse().unwrap())
+        .collect()
+}
+
 fn main() {
+    #[cfg(unix)]
+    if env::var_os("LIST_FDS").is_some() {
+        println!("{:?}", fds());
+        return;
+    }
     if let Ok(test) = env::var("TEST_TO_RUN") {
         return (TESTS.iter().find(|t| t.name == test).unwrap().f)();
     }

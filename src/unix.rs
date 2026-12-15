@@ -345,24 +345,29 @@ impl Client {
         Ok(unsafe { len.assume_init() } as usize)
     }
 
+    /// Makes sure the child that `cmd` spawns can reach the jobserver that
+    /// `string_arg` names.  It adds a `pre_exec` hook only where one is
+    /// needed, because a hook stops `Command` from using `posix_spawn`:
+    ///
+    /// - A FIFO needs no hook, because the child opens it by its path.
+    /// - Fds that this client inherited need no hook.  They stay open
+    ///   across exec, so the child inherits them too.  The client holds its
+    ///   own copies, but the child doesn't need those.
+    /// - Fds of a pipe that this client created need a hook.  The client
+    ///   made them close-on-exec, and the hook clears that flag in the
+    ///   child.
     pub fn configure(&self, cmd: &mut Command) {
-        if matches!(self.creation_arg, ClientCreationArg::Fifo { .. }) {
-            // We `File::open`ed it when inheriting from environment,
-            // so no need to set cloexec for fifo.
+        let ClientCreationArg::Fds { read, write } = self.creation_arg else {
             return;
-        }
-        // Here we basically just want to say that in the child process
-        // we'll configure the read/write file descriptors to *not* be
-        // cloexec, so they're inherited across the exec and specified as
-        // integers through `string_arg` above.
-        let read = self.read.as_raw_fd();
-        let write = self.write.as_raw_fd();
-        unsafe {
-            cmd.pre_exec(move || {
-                set_cloexec(read, false)?;
-                set_cloexec(write, false)?;
-                Ok(())
-            });
+        };
+        if read == self.read.as_raw_fd() || write == self.write.as_raw_fd() {
+            unsafe {
+                cmd.pre_exec(move || {
+                    set_cloexec(read, false)?;
+                    set_cloexec(write, false)?;
+                    Ok(())
+                });
+            }
         }
     }
 }
@@ -386,7 +391,7 @@ pub(crate) fn spawn_helper(
         let mut err = None;
         USR1_INIT.call_once(|| unsafe {
             let mut new: libc::sigaction = mem::zeroed();
-            new.sa_sigaction = sigusr1_handler as usize;
+            new.sa_sigaction = sigusr1_handler as *const () as usize;
             new.sa_flags = libc::SA_SIGINFO as _;
             if libc::sigaction(libc::SIGUSR1, &new, std::ptr::null_mut()) != 0 {
                 err = Some(io::Error::last_os_error());

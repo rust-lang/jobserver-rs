@@ -356,13 +356,18 @@ impl Client {
     /// - Fds of a pipe that this client created need a hook.  The client
     ///   made them close-on-exec, and the hook clears that flag in the
     ///   child.
-    pub fn configure(&self, cmd: &mut Command) {
+    pub fn configure(self: &Arc<Self>, cmd: &mut Command) {
         let ClientCreationArg::Fds { read, write } = self.creation_arg else {
             return;
         };
         if read == self.read.as_raw_fd() || write == self.write.as_raw_fd() {
+            // A Command may be spawned after its original Client is dropped, and may be
+            // spawned more than once. Retain the descriptor owners for the Command's lifetime;
+            // raw numbers alone could be reused for unrelated files before pre_exec runs.
+            let client = self.clone();
             unsafe {
                 cmd.pre_exec(move || {
+                    let _ = &client;
                     set_cloexec(read, false)?;
                     set_cloexec(write, false)?;
                     Ok(())

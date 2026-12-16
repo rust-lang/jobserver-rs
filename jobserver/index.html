@@ -1,0 +1,60 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="An implementation of the GNU make jobserver."><title>jobserver - Rust</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../static.files/rustdoc-203241e4.css"><meta name="rustdoc-vars" data-root-path="../" data-static-root-path="../static.files/" data-current-crate="jobserver" data-themes="" data-resource-suffix="" data-rustdoc-version="1.100.1 (20ddd0171 2026-11-25)" data-channel="1.100.1" data-search-js="search-b167f383.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-170eb4bf.js" ><script src="../static.files/storage-41dd4d93.js"></script><script defer src="../crates.js"></script><script defer src="../static.files/main-1814ead3.js"></script><noscript><link rel="stylesheet" href="../static.files/noscript-9f56287d.css"></noscript><link rel="alternate icon" type="image/png" href="../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../static.files/favicon-044be391.svg"></head><body class="rustdoc mod crate"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><rustdoc-topbar><h2><a href="#">Crate jobserver</a></h2></rustdoc-topbar><nav class="sidebar"><div class="sidebar-crate"><h2><a href="../jobserver/index.html">jobserver</a><span class="version">0.1.36</span></h2></div><div class="sidebar-elems"><ul class="block"><li><a id="all-types" href="all.html">All Items</a></li></ul><section id="rustdoc-toc"><h3><a href="#">Sections</a></h3><ul class="block top-toc"><li><a href="#examples" title="Examples">Examples</a></li><li><a href="#caveats" title="Caveats">Caveats</a></li><li><a href="#windows-caveats" title="Windows caveats">Windows caveats</a></li></ul><h3><a href="#structs">Crate Items</a></h3><ul class="block"><li><a href="#structs" title="Structs">Structs</a></li><li><a href="#enums" title="Enums">Enums</a></li></ul></section><div id="rustdoc-modnav"></div></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><div class="width-limiter"><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><h1>Crate <span>jobserver</span>&nbsp;<button id="copy-path" title="Copy item path to clipboard">Copy item path</button></h1><rustdoc-toolbar></rustdoc-toolbar><span class="sub-heading"><a class="src" href="../src/jobserver/lib.rs.html#1-738">Source</a> </span></div><details class="toggle top-doc" open><summary class="hideme"><span>Expand description</span></summary><div class="docblock"><p>An implementation of the GNU make jobserver.</p>
+<p>This crate is an implementation, in Rust, of the GNU <code>make</code> jobserver for
+CLI tools that are interoperating with make or otherwise require some form
+of parallelism limiting across process boundaries. This was originally
+written for usage in Cargo to both (a) work when <code>cargo</code> is invoked from
+<code>make</code> (using <code>make</code>’s jobserver) and (b) work when <code>cargo</code> invokes build
+scripts, exporting a jobserver implementation for <code>make</code> processes to
+transitively use.</p>
+<p>The jobserver implementation can be found in <a href="https://make.mad-scientist.net/papers/jobserver-implementation/">detail online</a> but
+basically boils down to a cross-process semaphore. On Unix this is
+implemented with the <code>pipe</code> syscall and read/write ends of a pipe and on
+Windows this is implemented literally with IPC semaphores. Starting from
+GNU <code>make</code> version 4.4, named pipe becomes the default way in communication
+on Unix. This crate also supports that feature in the sense of inheriting
+and forwarding the correct environment.</p>
+<p>The jobserver protocol in <code>make</code> also dictates when tokens are acquired to
+run child work, and clients using this crate should take care to implement
+such details to ensure correct interoperation with <code>make</code> itself.</p>
+<h3 id="examples"><a class="doc-anchor" href="#examples">§</a>Examples</h3>
+<p>Connect to a jobserver that was set up by <code>make</code> or a different process:</p>
+
+<div class="example-wrap"><pre class="rust rust-example-rendered"><code><span class="kw">use </span>jobserver::Client;
+
+<span class="comment">// See API documentation for why this is `unsafe`
+</span><span class="kw">let </span>client = <span class="kw">match unsafe </span>{ Client::from_env() } {
+    <span class="prelude-val">Some</span>(client) =&gt; client,
+    <span class="prelude-val">None </span>=&gt; <span class="macro">panic!</span>(<span class="string">"client not configured"</span>),
+};</code></pre></div>
+<p>Acquire and release token from a jobserver:</p>
+
+<div class="example-wrap"><pre class="rust rust-example-rendered"><code><span class="kw">use </span>jobserver::Client;
+
+<span class="kw">let </span>client = <span class="kw">unsafe </span>{ Client::from_env().unwrap() };
+<span class="kw">let </span>token = client.acquire().unwrap(); <span class="comment">// blocks until it is available
+</span>drop(token); <span class="comment">// releases the token when the work is done</span></code></pre></div>
+<p>Create a new jobserver and configure a child process to have access:</p>
+
+<div class="example-wrap"><pre class="rust rust-example-rendered"><code><span class="kw">use </span>std::process::Command;
+<span class="kw">use </span>jobserver::Client;
+
+<span class="kw">let </span>client = Client::new(<span class="number">4</span>).expect(<span class="string">"failed to create jobserver"</span>);
+<span class="kw">let </span><span class="kw-2">mut </span>cmd = Command::new(<span class="string">"make"</span>);
+client.configure(<span class="kw-2">&amp;mut </span>cmd);</code></pre></div><h3 id="caveats"><a class="doc-anchor" href="#caveats">§</a>Caveats</h3>
+<p>This crate makes no attempt to release tokens back to a jobserver on
+abnormal exit of a process. If a process which acquires a token is killed
+with ctrl-c or some similar signal then tokens will not be released and the
+jobserver may be in a corrupt state.</p>
+<p>Note that this is typically ok as ctrl-c means that an entire build process
+is being torn down, but it’s worth being aware of at least!</p>
+<h3 id="windows-caveats"><a class="doc-anchor" href="#windows-caveats">§</a>Windows caveats</h3>
+<p>There appear to be two implementations of <code>make</code> on Windows. On MSYS2 one
+typically comes as <code>mingw32-make</code> and the other as <code>make</code> itself. I’m not
+personally too familiar with what’s going on here, but for jobserver-related
+information the <code>mingw32-make</code> implementation uses Windows semaphores
+whereas the <code>make</code> program does not. The <code>make</code> program appears to use file
+descriptors and I’m not really sure how it works, so this crate is not
+compatible with <code>make</code> on Windows. It is, however, compatible with
+<code>mingw32-make</code>.</p>
+</div></details><h2 id="structs" class="section-header">Structs<a href="#structs" class="anchor">§</a></h2><dl class="item-table"><dt><a class="struct" href="struct.Acquired.html" title="struct jobserver::Acquired">Acquired</a></dt><dd>An acquired token from a jobserver.</dd><dt><a class="struct" href="struct.Client.html" title="struct jobserver::Client">Client</a></dt><dd>A client of a jobserver</dd><dt><a class="struct" href="struct.FromEnv.html" title="struct jobserver::FromEnv">FromEnv</a></dt><dd>Return type for <a href="struct.Client.html#method.from_env_ext" title="associated function jobserver::Client::from_env_ext"><code>Client::from_env_ext</code></a> function.</dd><dt><a class="struct" href="struct.FromEnvError.html" title="struct jobserver::FromEnvError">From<wbr>EnvError</a></dt><dd>Error type for <a href="struct.Client.html#method.from_env_ext" title="associated function jobserver::Client::from_env_ext"><code>Client::from_env_ext</code></a> function.</dd><dt><a class="struct" href="struct.HelperThread.html" title="struct jobserver::HelperThread">Helper<wbr>Thread</a></dt><dd>Structure returned from <a href="struct.Client.html#method.into_helper_thread" title="method jobserver::Client::into_helper_thread"><code>Client::into_helper_thread</code></a> to manage the lifetime
+of the helper thread returned, see those associated docs for more info.</dd></dl><h2 id="enums" class="section-header">Enums<a href="#enums" class="anchor">§</a></h2><dl class="item-table"><dt><a class="enum" href="enum.FromEnvErrorKind.html" title="enum jobserver::FromEnvErrorKind">From<wbr>EnvError<wbr>Kind</a></dt><dd>Kind of an error returned from <a href="struct.Client.html#method.from_env_ext" title="associated function jobserver::Client::from_env_ext"><code>Client::from_env_ext</code></a> function.</dd></dl></section></div></main></body></html>
